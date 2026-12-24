@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Qwen4 权重星图 · 3D 权重图谱</title>
+<meta name="description" content="从本地 Qwen4-35B-A3B-Heretic-SMX3_XL.gguf 直接提取的离线交互式 3D 权重图谱。">
+<style>/*__CSS__*/</style>
+</head>
+<body>
+<canvas id="scene" aria-label="Qwen4 权重立体图谱，可拖拽旋转、滚轮缩放"></canvas>
+<div class="vignette" aria-hidden="true"></div>
+<div class="aurora a1" aria-hidden="true"></div>
+<div class="aurora a2" aria-hidden="true"></div>
+
+<header class="brand">
+  <div class="brand-kicker"><span class="brand-dot"></span>QWEN4&nbsp;&nbsp;/&nbsp;&nbsp;WEIGHT ATLAS</div>
+  <div class="brand-title-row"><h1>权重星图</h1><span class="brand-edition">LOCAL · 01</span></div>
+  <p>Qwen4-35B-A3B-Heretic <b>·</b> SMX3_XL <b>·</b> GGUF 只读实测</p>
+</header>
+
+<div id="mode-caption" class="mode-caption" aria-live="polite"></div>
+
+<nav class="top-actions" aria-label="视图控制">
+  <button id="auto-btn" class="action-btn is-on" title="自动环绕 (空格)"><span class="pulse-dot"></span><span class="label">自动环绕</span></button>
+  <button id="reset-btn" class="action-btn" title="重置当前视角"><span class="btn-glyph">↺</span><span class="label">重置视角</span></button>
+  <button id="guide-btn" class="action-btn" title="打开读图指南"><span class="btn-glyph">?</span><span class="label">读图指南</span></button>
+</nav>
+
+<aside id="left-panel" class="panel left-panel" aria-label="模型速写">
+  <div class="panel-kicker">MODEL SNAPSHOT <span>本地文件实测</span></div>
+  <div class="kpi-grid">
+    <div class="kpi"><div class="kpi-val"><span id="kpi-elements">55.52</span><small>B</small></div><div class="kpi-label">文件内张量元素</div></div>
+    <div class="kpi"><div class="kpi-val"><span id="kpi-size">30.89</span><small>GB</small></div><div class="kpi-label">量化文件体积</div></div>
+    <div class="kpi"><div class="kpi-val"><span id="kpi-layers">40</span><small>层</small></div><div class="kpi-label">主干 · 30 GDN + 10 QSA</div></div>
+    <div class="kpi"><div class="kpi-val"><span id="kpi-experts">8</span><small>/ 256</small></div><div class="kpi-label">每层每 token 选专家</div></div>
+  </div>
+
+  <div class="rule"></div>
+  <div class="section-title"><span>30.89 GB 花在哪里</span><small>按文件字节</small></div>
+  <div id="storage-bar" class="storage-bar" aria-label="模型各部分字节占比"></div>
+  <div id="storage-legend" class="storage-legend"></div>
+
+  <div class="rule"></div>
+  <div class="section-title"><span>三个关键发现</span><small>FROM THE FILE</small></div>
+  <div class="insights">
+    <div class="insight">
+      <div class="insight-no">01</div>
+      <div><b>最大的一块不是专家，而是“记忆表”。</b><p><code>per_layer_token_embd</code> 以 20.48B 元素、14.08 GB 占全盘 45.6%。它是按 n-gram 查表的 Engram 表，不是每个 token 都整表参与计算。</p></div>
+    </div>
+    <div class="insight">
+      <div class="insight-no">02</div>
+      <div><b>40 层里，每层住着 256 个专家。</b><p>路由专家合计 32.21B 元素、14.03 GB（45.4%）。每个 token 在每层只走 Top-8 个专家，另加一个始终工作的共享专家。</p></div>
+    </div>
+    <div class="insight">
+      <div class="insight-no">03</div>
+      <div><b>青蓝与金色，是两种计算节奏。</b><p>每 4 层出现一次金色的 QSA 稀疏注意力（L03、07…39），其余是青蓝的 GDN 门控线性注意力。中间四条细丝代表贯穿始终的 4 条超连接残差流。</p></div>
+    </div>
+  </div>
+
+  <div class="source-line"><span class="source-dot"></span><span id="source-filename">Qwen4-35B-A3B-Heretic-SMX3_XL.gguf</span></div>
+</aside>
+
+<aside id="inspector" class="panel right-panel" aria-label="当前选择详情" aria-live="polite"></aside>
+<button id="sheet-toggle" class="sheet-toggle" aria-expanded="false"><span>模型详情</span><b>▲</b></button>
+
+<div id="atlas-legend" class="scene-legend">
+  <div class="legend-title">全景编码</div>
+  <div class="legend-row"><i class="swatch gdn"></i>GDN 层 · 青蓝</div>
+  <div class="legend-row"><i class="swatch qsa"></i>QSA 层 · 暖金</div>
+  <div class="legend-row"><i class="swatch bar"></i>专家柱高 / 半径 = 层内 RMS</div>
+</div>
+<div id="star-legend" class="scene-legend hidden">
+  <div class="legend-title">专家星图</div>
+  <div class="legend-row"><i class="swatch bar"></i>柱高 / 亮度 = 该专家综合 RMS</div>
+  <div class="legend-row"><i class="swatch dim"></i>4 环 × 64 = 256 个路由专家</div>
+  <div class="legend-row"><i class="swatch ring"></i>点击一颗晶体，查看 gate / up / down</div>
+</div>
+<div id="terrain-legend" class="scene-legend hidden">
+  <div class="legend-title">地形编码</div>
+  <div class="legend-row"><i class="swatch bar"></i>高度 = 32×64 权重块 RMS</div>
+  <div class="legend-row"><span class="gradient-swatch"></span>低 → 高</div>
+  <div class="legend-row">16 × 32 块 = 512 个局部能量值</div>
+</div>
+
+<div id="axis-rail" class="axis-rail" aria-hidden="true"></div>
+<div id="scene-labels" class="scene-labels" aria-hidden="true"></div>
+<div id="tooltip" class="tooltip" role="status"></div>
+
+<nav class="mode-dock" aria-label="三维视图切换">
+  <button class="mode-btn active" data-mode="atlas"><span class="mode-num">01</span><span>全景</span><small>ATLAS</small></button>
+  <button class="mode-btn" data-mode="star"><span class="mode-num">02</span><span>专家</span><small>STAR MAP</small></button>
+  <button class="mode-btn" data-mode="terrain"><span class="mode-num">03</span><span>地形</span><small>TERRAIN</small></button>
+</nav>
+
+<div class="hints"><span><kbd>拖拽</kbd> 旋转</span><span><kbd>滚轮</kbd> 缩放</span><span><kbd>点击</kbd> 选中</span><span><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> 切视图</span></div>
+<div class="provenance">GGUF v3 <b>·</b> <span id="prov-tensors">882</span> 张量 <b>·</b> 仅本地解析</div>
+
+<div id="loading" class="loading">
+  <div class="loading-mark"><div class="orbit o1"></div><div class="orbit o2"></div><div class="loading-core"></div></div>
+  <div class="loading-title">正在点亮权重星图</div>
+  <div class="loading-sub" id="loading-sub">读取 GGUF 张量表 · 反量化逐专家统计</div>
+</div>
+
+<dialog id="guide" class="guide">
+  <button id="guide-close" class="guide-close" aria-label="关闭">×</button>
+  <div class="guide-kicker">FIELD GUIDE · 读图指南</div>
+  <h2>这不是架构示意图，<br>而是从 30.89 GB 权重里量出来的地图。</h2>
+  <p class="guide-intro">页面数据全部来自本机 <code>Qwen4-35B-A3B-Heretic-SMX3_XL.gguf</code>。解析脚本只读 GGUF 元数据与张量；对 40 层路由专家逐层反量化，计算每个专家的真实权重 RMS，并把门控矩阵切成 16×32 个局部块计算能量。没有使用任何在线权重、随机占位或模拟数值。</p>
+  <div class="guide-grid">
+    <section><div class="guide-num">01</div><h3>全景：40 层环形工厂</h3><p>竖直方向是从 L00 到 L39。每一圈由 256 根专家柱围成；同一层内，柱越高、越靠外、越亮，表示该专家三个路由矩阵的综合 RMS 越大。颜色只区分层类型：青蓝是 GDN，金色是 QSA。</p><p>圈内粗弧线是每层的稠密部分：门控/注意力混合器、共享专家、路由器、超连接（L01 还有 Engram 注入）。弧长按元素数占比分配，粗细随 RMS 变化。底部粉红环是超大的 Engram 查表，顶部是输出头，底部是词嵌入。</p></section>
+    <section><div class="guide-num">02</div><h3>专家：256 个路由专家</h3><p>把当前层拆成 4 环 × 64 个专家晶体，柱高与亮度由综合 RMS 决定。每个专家有 gate、up、down 三个矩阵；它们的 RMS 分别展示在右侧。路由器列范数来自 <code>ffn_gate_inp</code>，它只是路由器给该专家分配的权重幅值，<strong>不是</strong>该专家的实际激活频率。</p></section>
+    <section><div class="guide-num">03</div><h3>地形：真实权重的局部能量</h3><p>把选中专家 <code>ffn_gate_exps</code> 的 512×2048 门控矩阵切成 16×32 个 32×64 的小块，逐块计算反量化权重的 RMS。山峰是权重幅值较大的区域，谷地较平缓。每块用该专家自己的最小值/最大值归一化；右侧保留原始 RMS 范围。</p></section>
+    <section><div class="guide-num">!</div><h3>数字口径与边界</h3><p><b>55.52B 元素 ≠ 每 token 计算量。</b>本地文件包含 20.48B 元素的 Engram 查表；每 token 仅按哈希取 16×128 个元素。名称里的 35B-A3B 是模型系列标称，本页 KPI 一律按文件实际张量统计。</p><p><b>RMS 是典型幅值，不是重要性、质量或激活频率。</b>量化后反量化值用于统计；颜色与柱高做了层内拉伸以看清差异，真实数值始终显示在右侧。Engram 表 RMS 为均匀抽样的 128×256 行估计。</p></section>
+  </div>
+  <div class="guide-foot">键盘：<kbd>1</kbd> 全景 <kbd>2</kbd> 专家 <kbd>3</kbd> 地形 <kbd>空格</kbd> 自动环绕 <kbd>Esc</kbd> 返回上一级</div>
+</dialog>
+
+<script>window.__MODEL__ = /*__MODEL__*/; window.__TERRAIN_B64__ = "/*__TERRAIN__*/";</script>
+<script>/*__JS__*/</script>
+</body>
+</html>

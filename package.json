@@ -1,0 +1,16 @@
+{
+  "name": "qwen4-weight-atlas",
+  "version": "1.0.0",
+  "description": "Offline interactive 3D atlas of the local Qwen4-35B-A3B-Heretic-SMX3_XL GGUF weights",
+  "license": "MIT",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "python scripts/test_ui.py",
+    "validate": "python scripts/validate_data.py",
+    "capture": "python scripts/capture.py && python scripts/make_overview.py"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "three": "^0.188.0"
+  }
+}

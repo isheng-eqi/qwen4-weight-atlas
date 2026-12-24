@@ -1,0 +1,9 @@
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.webp binary
+*.bin binary
+*.gguf binary
+docs/index.html linguist-generated=true
+data/model_data.json linguist-generated=true
+data/terrain.bin linguist-generated=true

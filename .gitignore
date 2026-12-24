@@ -1,0 +1,24 @@
+# dependencies & local builds
+node_modules/
+dist/
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# local model weights are never committed
+models/
+*.gguf
+*.safetensors
+
+# local-only captures, logs and packaging artifacts
+shots/
+data/extract.log
+交付/
+*.zip
+
+# editors / OS
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
