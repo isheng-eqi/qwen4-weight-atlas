@@ -22,6 +22,7 @@
 <div id="mode-caption" class="mode-caption" aria-live="polite"></div>
 
 <nav class="top-actions" aria-label="视图控制">
+  <button id="tour-btn" class="action-btn tour-cta" title="6 步人话导览：不需要任何公式"><span class="btn-glyph">✦</span><span class="label">带你读懂</span></button>
   <button id="auto-btn" class="action-btn is-on" title="自动环绕 (空格)"><span class="pulse-dot"></span><span class="label">自动环绕</span></button>
   <button id="reset-btn" class="action-btn" title="重置当前视角"><span class="btn-glyph">↺</span><span class="label">重置视角</span></button>
   <button id="guide-btn" class="action-btn" title="打开读图指南"><span class="btn-glyph">?</span><span class="label">读图指南</span></button>
@@ -102,6 +103,28 @@
   <div class="loading-sub" id="loading-sub">读取 GGUF 张量表 · 反量化逐专家统计</div>
 </div>
 
+<section id="tour" class="tour" role="dialog" aria-modal="true" aria-labelledby="tour-title" aria-describedby="tour-body" hidden>
+  <div class="tour-top">
+    <div class="tour-kicker"><span class="tour-pulse"></span>新手导览<span class="tour-sep">·</span><span class="tour-kicker-note">不需要任何公式</span></div>
+    <div id="tour-dots" class="tour-dots" aria-label="导览进度"></div>
+    <button id="tour-skip" class="tour-skip" type="button">跳过导览，直接看</button>
+  </div>
+  <div class="tour-content">
+    <div class="tour-index" aria-hidden="true"><span id="tour-stepno">01</span><small>/ 06</small></div>
+    <div class="tour-copy">
+      <div id="tour-tag" class="tour-tag"></div>
+      <h2 id="tour-title"></h2>
+      <p id="tour-body" aria-live="polite"></p>
+      <div class="tour-take"><span class="tour-take-mark">一句话记住</span><span id="tour-take"></span></div>
+    </div>
+  </div>
+  <div class="tour-bottom">
+    <button id="tour-prev" class="tour-btn" type="button">← 上一步</button>
+    <span id="tour-count" class="tour-count">1 / 6</span>
+    <button id="tour-next" class="tour-btn primary" type="button">下一步 →</button>
+  </div>
+</section>
+
 <dialog id="guide" class="guide">
   <button id="guide-close" class="guide-close" aria-label="关闭">×</button>
   <div class="guide-kicker">FIELD GUIDE · 读图指南</div>
@@ -113,6 +136,7 @@
     <section><div class="guide-num">03</div><h3>地形：真实权重的局部能量</h3><p>把选中专家 <code>ffn_gate_exps</code> 的 512×2048 门控矩阵切成 16×32 个 32×64 的小块，逐块计算反量化权重的 RMS。山峰是权重幅值较大的区域，谷地较平缓。每块用该专家自己的最小值/最大值归一化；右侧保留原始 RMS 范围。</p></section>
     <section><div class="guide-num">!</div><h3>数字口径与边界</h3><p><b>55.52B 元素 ≠ 每 token 计算量。</b>本地文件包含 20.48B 元素的 Engram 查表；每 token 仅按哈希取 16×128 个元素。名称里的 35B-A3B 是模型系列标称，本页 KPI 一律按文件实际张量统计。</p><p><b>RMS 是典型幅值，不是重要性、质量或激活频率。</b>量化后反量化值用于统计；颜色与柱高做了层内拉伸以看清差异，真实数值始终显示在右侧。Engram 表 RMS 为均匀抽样的 128×256 行估计。</p></section>
   </div>
+  <button id="guide-tour-btn" class="btn primary guide-tour-btn" type="button">还是有点懵？打开 6 步人话导览 →</button>
   <div class="guide-foot">键盘：<kbd>1</kbd> 全景 <kbd>2</kbd> 专家 <kbd>3</kbd> 地形 <kbd>空格</kbd> 自动环绕 <kbd>Esc</kbd> 返回上一级</div>
 </dialog>
 

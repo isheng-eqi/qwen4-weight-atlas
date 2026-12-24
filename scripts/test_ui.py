@@ -60,6 +60,7 @@ def main():
             launch_kwargs["executable_path"] = chrome
         browser = p.chromium.launch(**launch_kwargs)
         page = browser.new_page(viewport={"width": 1920, "height": 1080}, device_scale_factor=1)
+        page.add_init_script("try{localStorage.setItem('qwen4-atlas-tour-v1','1')}catch(e){}")
         page.on("pageerror", lambda e: errors.append(str(e)))
         page.on("console", lambda m: errors.append(m.text) if m.type == "error" else (warnings.append(m.text) if m.type == "warning" and "GL Driver" not in m.text else None))
         page.goto(URL, wait_until="load", timeout=120000)
@@ -151,6 +152,7 @@ def main():
 
         # 手机竖屏：默认收起详情抽屉，按钮可展开，三视图入口仍在
         mobile = browser.new_page(viewport={"width": 390, "height": 844}, device_scale_factor=1)
+        mobile.add_init_script("try{localStorage.setItem('qwen4-atlas-tour-v1','1')}catch(e){}")
         mobile.goto(URL, wait_until="load", timeout=120000)
         mobile.wait_for_function("window.__atlasReady === true", timeout=90000)
         assert mobile.evaluate("document.body.classList.contains('sheet-collapsed')")

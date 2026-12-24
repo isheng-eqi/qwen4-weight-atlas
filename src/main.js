@@ -213,7 +213,7 @@ const OUT_Y = layerY(layers.length - 1) + 1.15;
 const atlasGroup = new THREE.Group();
 scene.add(atlasGroup);
 
-const atlasMeta = { ringMeshes: [], layerHits: [], arcHits: [] };
+const atlasMeta = { ringMeshes: [], layerHits: [], arcHits: [], baseExpertColors: new Float32Array(layers.length * 256 * 3), focusLayer: null };
 
 function atlasExpertPos(l, e) {
   const n = normExpert(l, e);
@@ -244,6 +244,7 @@ function buildAtlas() {
       // 轻微提亮，让高 RMS 的柱子更醒目
       color.multiplyScalar(0.9 + p.n * 0.28);
       mesh.setColorAt(l * 256 + e, color);
+      color.toArray(atlasMeta.baseExpertColors, (l * 256 + e) * 3);
     }
   }
   mesh.instanceMatrix.needsUpdate = true;
@@ -282,7 +283,7 @@ function buildAtlas() {
       const am = new THREE.MeshBasicMaterial({ color: new THREE.Color(COMPONENTS[c].color), transparent: true, opacity: 0.9, depthWrite: false, toneMapped: false });
       const arcMesh = new THREE.Mesh(ag, am);
       arcMesh.position.y = layerY(l);
-      arcMesh.userData = { kind: 'layer', layer: l, component: c };
+      arcMesh.userData = { kind: 'layer', layer: l, component: c, baseOpacity: 0.9 };
       atlasGroup.add(arcMesh); atlasMeta.arcHits.push(arcMesh);
       start += arc + gap;
     }
@@ -645,10 +646,16 @@ function updateAxisPositions() {
 function updateSelectionVisuals() {
   // 全景：层环、层光晕、专家标记
   const inAtlas = state.mode === 'atlas';
+  const focus = atlasMeta.focusLayer;
   for (let l = 0; l < atlasMeta.ringMeshes.length; l++) {
     const ring = atlasMeta.ringMeshes[l]; const selected = inAtlas && l === state.layer;
-    ring.material.opacity = selected ? 0.96 : ring.userData.baseOpacity;
+    let opacity = selected ? 0.96 : ring.userData.baseOpacity;
+    if (focus !== null && l !== focus) opacity *= 0.12;
+    ring.material.opacity = opacity;
     ring.material.color.copy(selected ? (layers[l].kind === 'QSA' ? C.white : new THREE.Color('#b7fff5')) : ring.userData.baseColor);
+  }
+  for (const arc of atlasMeta.arcHits) {
+    arc.material.opacity = (focus !== null && arc.userData.layer !== focus) ? arc.userData.baseOpacity * 0.08 : arc.userData.baseOpacity;
   }
   atlasMeta.halo.visible = inAtlas; atlasMeta.haloGlow.visible = inAtlas;
   atlasMeta.halo.position.y = layerY(state.layer); atlasMeta.haloGlow.position.y = layerY(state.layer);
@@ -670,6 +677,20 @@ function updateSelectionVisuals() {
   }
   // 清理悬停标记
   atlasMeta.hoverRing.visible = false; starMeta.hoverRing.visible = false;
+}
+
+// 导览聚焦某一层时，把其余 39 层压暗；退出后完整恢复。
+function setAtlasTourFocus(layer) {
+  if (atlasMeta.focusLayer === layer) return;
+  atlasMeta.focusLayer = layer;
+  const mesh = atlasMeta.experts, base = atlasMeta.baseExpertColors, color = new THREE.Color();
+  for (let i = 0; i < layers.length * 256; i++) {
+    color.fromArray(base, i * 3);
+    if (layer !== null) color.multiplyScalar(Math.floor(i / 256) === layer ? 1.1 : 0.13);
+    mesh.setColorAt(i, color);
+  }
+  mesh.instanceColor.needsUpdate = true;
+  updateSelectionVisuals();
 }
 
 // ============================================================
@@ -1012,14 +1033,22 @@ controls.addEventListener('start', () => {
 });
 
 // ---------- 顶栏 / 底栏 / 键盘 ----------
+$('tour-btn').addEventListener('click', () => openTour(0));
 $('auto-btn').addEventListener('click', () => setAutoRotate(!state.autoRotate));
 $('reset-btn').addEventListener('click', resetView);
 $('guide-btn').addEventListener('click', () => $('guide').showModal());
 $('guide-close').addEventListener('click', () => $('guide').close());
 $('guide').addEventListener('click', (ev) => { if (ev.target === $('guide')) $('guide').close(); });
+$('guide-tour-btn').addEventListener('click', () => { $('guide').close(); openTour(0); });
 document.querySelectorAll('.mode-btn').forEach((b) => b.addEventListener('click', () => setMode(b.dataset.mode)));
 window.addEventListener('keydown', (ev) => {
   if ($('guide').open) return;
+  if (tour.active) {
+    if (ev.key === 'ArrowRight') { ev.preventDefault(); $('tour-next').click(); }
+    else if (ev.key === 'ArrowLeft') { ev.preventDefault(); $('tour-prev').click(); }
+    else if (ev.key === 'Escape') { ev.preventDefault(); closeTour(true); }
+    return;
+  }
   if (ev.key === '1') setMode('atlas'); else if (ev.key === '2') setMode('star'); else if (ev.key === '3') setMode('terrain');
   else if (ev.code === 'Space') { ev.preventDefault(); setAutoRotate(!state.autoRotate); }
   else if (ev.key === 'Escape') { if (state.mode !== 'atlas') setMode('atlas'); else { state.detail = 'layer'; afterSelectionChange({ rebuildStar: false, rebuildTerrain: false }); } }
@@ -1028,7 +1057,9 @@ window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix();
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.setSize(window.innerWidth, window.innerHeight, false); state.hoverDirty = true;
-  if (state.mode) {
+  if (tour.active) {
+    applyTourScene(tour.step);
+  } else if (state.mode) {
     const pose = getPose(state.mode);
     cameraTween = null; state.transitioning = false; controls.enabled = true;
     camera.position.copy(pose.pos); controls.target.copy(pose.target); camera.lookAt(pose.target);
@@ -1046,6 +1077,179 @@ function setSheetCollapsed(collapsed) {
 }
 $('sheet-toggle').addEventListener('click', () => setSheetCollapsed(!document.body.classList.contains('sheet-collapsed')));
 if (window.innerWidth <= 900) setSheetCollapsed(true);
+
+// ============================================================
+// 新手导览 · 6 步人话版
+// ============================================================
+const TOUR_KEY = 'qwen4-atlas-tour-v1';
+const tour = { active: false, step: 0, savedAuto: true, dotsBuilt: false };
+const TOUR_STEPS = [
+  {
+    scene: 'atlasFull', tag: '先记住一句话',
+    title: '这不是模型的大脑，而是它“数字体重”的立体地图',
+    body: '模型里的几十亿个权重数字，被我们按“住在哪一层、属于哪个专家、整体有多大”摆进了 3D 空间。你不需要看懂公式，只要会看三件事：<b>位置</b>告诉你它在哪里，<b>高度和亮度</b>告诉你数字整体有多大，<b>颜色</b>告诉你它是哪一类。',
+    take: '它是一张统计地图：看的是权重的“体格”，不是模型正在想什么。',
+  },
+  {
+    scene: 'atlasRing', tag: '第 1 步 · 楼层、专家和柱高',
+    title: '40 层楼，每层 256 个专家；柱高不是“能力值”',
+    body: '从下到上是 L00 到 L39，共 40 层。每一圈有 256 根发光柱子，每根柱子代表这一层里的一个路由专家——你可以把它想成一个各有所长的小组。每来一个 token（可以粗略理解为“一个字或一小段词”），每层只会叫醒其中 8 个专家。<br>柱子的高矮、向外伸出的距离和亮度，都来自同一个数：这个专家三组权重（gate、up、down）的平均大小。为了看清差异，我们按层做了拉伸。<b>数值大不等于更聪明、更重要或更常用</b>；退出导览后点柱子，右边有真实数值。',
+    take: '一根柱子 = 一个专家；每层 256 选 8；高 / 亮 = 权重幅值更大，不是能力值。',
+  },
+  {
+    scene: 'atlasFull', tag: '第 2 步 · 颜色与内圈',
+    title: '青蓝和金色不是好坏，是两种不同的工作方式',
+    body: '40 层里有 30 层是青蓝色的 GDN，10 层是金色的 QSA，每 4 层出现一次金色——像两种工种交替值班。圈内的粗弧线，是每层都工作的公共部分（混合器、共享专家、路由器等）；中间四根细丝，是贯穿 40 层的 4 条超连接主干道。',
+    take: '颜色只分类型：青蓝 GDN 30 层，暖金 QSA 10 层。',
+  },
+  {
+    scene: 'atlasEngram', tag: '第 3 步 · 底部粉环',
+    title: '最粗的粉色圆环，是模型最大的一本“字典”',
+    body: '底部粉环叫 Engram，是一张按词序查表的记忆库：20.48B 个元素，14.08 GB，占了整个文件的 45.6%。它像一本超大字典，每次只查其中很小的一条，不会整本读完。这也解释了一个容易困惑的地方：模型名字叫 35B-A3B，但文件里实际有 55.52B 个数字——多出来的主要是这本“字典”。',
+    take: '文件里的数字多 ≠ 每次都要算；查表只取一小条。',
+  },
+  {
+    scene: 'star', tag: '第 4 步 · 拆开一层',
+    title: '点开一层：256 个专家排成一座星图',
+    body: '现在把 L20 单独拆出来：256 个专家按 4 圈排开，每圈 64 个。柱子更高、更亮，仍然是“这三组权重的平均数值更大”的意思。白色高亮的那根，是本层这个数值最大的专家 E126。退出导览后点任意一颗晶体，就能看它自己的 gate、up、down 数值。',
+    take: '星图只是换一种排法，比较的还是同一个“权重体格”。',
+  },
+  {
+    scene: 'terrain', tag: '第 5 步 · 再看细一点',
+    title: '把一位专家的一组权重，摊成一片“地形”',
+    body: '最后看 L30 的专家 E104：它有一组叫 gate 的权重，共 512×2048 个数。我们把它切成 16×32 个小块，每块算一个“平均大小”，再把大小画成山的高度。山越高，说明这一小块权重的数值整体越大；颜色也跟着从青蓝变成金色。',
+    take: '山高 = 局部权重幅值更大；这是数字体检，不是模型的想法。',
+  },
+];
+
+function renderTourDots() {
+  if (tour.dotsBuilt) return;
+  $('tour-dots').innerHTML = TOUR_STEPS.map((_, i) => `<button type="button" class="tour-dot" data-step="${i}" aria-label="跳到第 ${i + 1} 步"></button>`).join('');
+  tour.dotsBuilt = true;
+}
+
+function tourPoseForPoint(point, distance, direction, diameter = 0, widthFraction = 0.82) {
+  const W = window.innerWidth, H = window.innerHeight;
+  const t = Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2);
+  if (diameter > 0) distance = Math.max(distance, diameter * H / (2 * t * widthFraction * W));
+  const rect = $('tour').getBoundingClientRect();
+  const topMargin = W <= 900 ? 78 : 106;
+  const bottomLimit = Math.max(topMargin + 140, Math.min(H - 12, rect.top - 14));
+  const centerY = (topMargin + bottomLimit) / 2;
+  const shift = (H / 2 - centerY) * (2 * distance * t) / H;
+  const target = point.clone();
+  target.y -= shift;
+  const pos = target.clone().add(direction.clone().normalize().multiplyScalar(distance));
+  return { pos, target };
+}
+
+function tourAtlasFullPose() {
+  const W = window.innerWidth, H = window.innerHeight;
+  const t = Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2);
+  const rect = $('tour').getBoundingClientRect();
+  const topMargin = W <= 900 ? 78 : 106;
+  const bottomLimit = Math.max(topMargin + 140, Math.min(H - 12, rect.top - 14));
+  const available = bottomLimit - topMargin;
+  // 让整座塔（含输出头、Engram 环、词嵌入环）完整落在卡片上方。
+  const distance = Math.max(68.2, 30.0 * H / (2 * t * 0.86 * available));
+  return tourPoseForPoint(new THREE.Vector3(0, -1.0, 0), distance, new THREE.Vector3(34.1, 16.9, 57.2), 24.2, 0.84);
+}
+
+function applyTourScene(i) {
+  const step = TOUR_STEPS[i];
+  setAtlasTourFocus(step.scene === 'atlasRing' ? 20 : null);
+  if (step.scene.startsWith('atlas')) {
+    if (state.mode !== 'atlas') activateMode('atlas', { instant: true });
+    state.layer = 20;
+    state.expert = topExpert(20);
+    state.detail = step.scene === 'atlasRing' ? 'expert' : 'layer';
+    afterSelectionChange({ rebuildStar: false, rebuildTerrain: false });
+    let pose;
+    if (step.scene === 'atlasRing') {
+      pose = tourPoseForPoint(new THREE.Vector3(0, layerY(20), 0), 38, new THREE.Vector3(16, 5.8, 25.5), 21.2, 0.70);
+    } else if (step.scene === 'atlasEngram') {
+      pose = tourPoseForPoint(new THREE.Vector3(0, ENG_Y, 0), 52, new THREE.Vector3(18, 6.7, 31), 24.2, 0.82);
+    } else {
+      pose = tourAtlasFullPose();
+    }
+    tweenCamera(pose.pos, pose.target, 1000);
+  } else if (step.scene === 'star') {
+    state.layer = 20; state.expert = topExpert(20); state.detail = 'expert';
+    if (state.mode !== 'star') activateMode('star', { instant: false });
+    else { updateStarLayer(); afterSelectionChange(); }
+    const pose = tourPoseForPoint(new THREE.Vector3(0, 0.2, 0), 42.5, new THREE.Vector3(14, 13.1, 28), 21.2, 0.86);
+    tweenCamera(pose.pos, pose.target, 1000);
+  } else {
+    state.layer = 30; state.expert = 104; state.detail = 'expert';
+    if (state.mode !== 'terrain') activateMode('terrain', { instant: false });
+    else afterSelectionChange();
+    const pose = tourPoseForPoint(new THREE.Vector3(0, 0.3, 0), 36.5, new THREE.Vector3(17.2, 12.65, 26.2), 18.8, 0.78);
+    tweenCamera(pose.pos, pose.target, 1000);
+  }
+}
+
+function goTour(i) {
+  if (!tour.active) return;
+  i = Math.round(clamp(Number(i), 0, TOUR_STEPS.length - 1));
+  tour.step = i;
+  const s = TOUR_STEPS[i];
+  $('tour-stepno').textContent = pad2(i + 1);
+  $('tour-tag').textContent = s.tag;
+  $('tour-title').textContent = s.title;
+  $('tour-body').innerHTML = s.body;
+  $('tour-take').textContent = s.take;
+  $('tour-count').textContent = `${i + 1} / ${TOUR_STEPS.length}`;
+  document.querySelectorAll('.tour-dot').forEach((d, j) => {
+    d.classList.toggle('active', j === i);
+    d.classList.toggle('done', j < i);
+    d.setAttribute('aria-current', j === i ? 'step' : 'false');
+  });
+  $('tour-prev').disabled = i === 0;
+  $('tour-next').textContent = i === TOUR_STEPS.length - 1 ? '开始探索 →' : '下一步 →';
+  applyTourScene(i);
+  state.hoverDirty = true;
+}
+
+function openTour(step = 0) {
+  if (!tour.active) {
+    tour.savedAuto = state.autoRotate;
+    tour.active = true;
+    setAutoRotate(false, false);
+    document.body.classList.add('tour-open');
+    $('tour').hidden = false;
+    renderTourDots();
+  }
+  goTour(step);
+}
+
+function closeTour(markSeen = true) {
+  if (!tour.active) return;
+  tour.active = false;
+  $('tour').hidden = true;
+  document.body.classList.remove('tour-open');
+  setAtlasTourFocus(null);
+  if (markSeen) { try { localStorage.setItem(TOUR_KEY, '1'); } catch (err) { /* file:// 或隐私模式可能禁用存储 */ } }
+  state.layer = 20; state.expert = topExpert(20); state.detail = 'layer';
+  if (state.mode !== 'atlas') activateMode('atlas', { instant: false });
+  else {
+    afterSelectionChange({ rebuildStar: false, rebuildTerrain: false });
+    const pose = getPose('atlas');
+    tweenCamera(pose.pos, pose.target, 950);
+  }
+  if (tour.savedAuto) setAutoRotate(true, false);
+  state.hoverDirty = true;
+}
+
+$('tour-skip').addEventListener('click', () => closeTour(true));
+$('tour-prev').addEventListener('click', () => goTour(tour.step - 1));
+$('tour-next').addEventListener('click', () => {
+  if (tour.step >= TOUR_STEPS.length - 1) closeTour(true);
+  else goTour(tour.step + 1);
+});
+$('tour-dots').addEventListener('click', (ev) => {
+  const dot = ev.target.closest('.tour-dot');
+  if (dot) goTour(Number(dot.dataset.step));
+});
 
 // ============================================================
 // 主循环与启动
@@ -1112,10 +1316,17 @@ function boot() {
     setMode, selectLayer, selectExpert, setAutoRotate: (v, announce = true) => setAutoRotate(v, announce), resetView,
     freeze: () => { controls.autoRotate = false; },
     setSheetCollapsed,
+    openTour: (step = 0) => openTour(step),
+    closeTour: (markSeen = true) => closeTour(markSeen),
+    goTour: (step) => goTour(step),
+    getTourState: () => ({ active: tour.active, step: tour.step, total: TOUR_STEPS.length }),
     finishTween: () => { if (cameraTween) { camera.position.copy(cameraTween.toPos); controls.target.copy(cameraTween.toTarget); camera.lookAt(controls.target); cameraTween = null; state.transitioning = false; controls.enabled = true; controls.update(); state.hoverDirty = true; } },
     setCamera: (px, py, pz, tx, ty, tz) => { cameraTween = null; state.transitioning = false; controls.enabled = true; camera.position.set(px, py, pz); controls.target.set(tx, ty, tz); camera.lookAt(controls.target); controls.update(); state.hoverDirty = true; },
     openGuide: () => $('guide').showModal(),
   };
+  let tourSeen = false;
+  try { tourSeen = localStorage.getItem(TOUR_KEY) === '1'; } catch (err) { /* ignore */ }
+  if (!tourSeen) setTimeout(() => { if (!tour.active && !$('guide').open) openTour(0); }, 950);
 }
 
 try { boot(); } catch (err) { showFatal(`初始化失败：${err.message}`); console.error(err); }
