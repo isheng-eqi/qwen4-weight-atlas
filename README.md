@@ -143,4 +143,4 @@ qwen4-weight-atlas/
 
 ## 📄 License
 
-代码、可视化与文档采用 [MIT License](LICENSE)。模型权重未包含在本仓库中；模型及其衍生统计的来源与许可说明见 [LICENSE](LICENSE) 末尾与模型卡。
+代码、可视化与文档采用 [MIT License](LICENSE)。模型权重未包含在本仓库中；模型及其衍生统计的来源与许可说明见 [NOTICE.md](NOTICE.md) 与模型卡。

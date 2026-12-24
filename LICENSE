@@ -19,9 +19,3 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
-
--------------------------------------------------------------------------------
-This repository contains code, visualizations and aggregate statistics derived
-from the Qwen4-35B-A3B-Heretic-SMX3_XL model. Model weights are NOT included.
-The source model card identifies the weights as Apache-2.0 licensed:
-https://huggingface.co/synthetic0x/Qwen4-35B-A3B-Heretic-GGUF
